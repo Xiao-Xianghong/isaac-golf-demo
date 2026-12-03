@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Golf v10 · 在线追踪回放</title>
+<style>
+:root{color-scheme:dark;--bg:#111a20;--panel:#1b272e;--line:#354751;--text:#eef4f6;--muted:#a9bec8;--green:#62df98;--red:#fc7478;--blue:#84c9ff;--yellow:#f9ce77}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
+main{max-width:1400px;margin:auto;padding:26px 22px}
+h1{font-size:28px;margin:0 0 12px}h2{font-size:17px}p{margin:8px 0;color:var(--muted)}
+.views{display:grid;grid-template-columns:1.9fr 1.15fr .8fr;gap:12px;margin:15px 0}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+figcaption,.reading{padding:8px 10px;min-height:34px}.reading{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
+.camera{position:relative;width:100%;background:#0b1419;aspect-ratio:16/9}
+#ball-camera{aspect-ratio:5/3}#gate-camera{aspect-ratio:1}
+.camera img{display:block;width:100%;height:100%}.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted)}
+.box{position:absolute;border:2px solid currentColor;border-radius:2px;pointer-events:none}
+.green{color:var(--green)}.red{color:var(--red)}.neutral{color:var(--muted)}[hidden]{display:none!important}
+.controls{display:flex;align-items:center;gap:10px;margin:16px 0}
+button,select{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:7px 12px}
+button{cursor:pointer}input{flex:1;min-width:60px;accent-color:var(--green)}output{min-width:75px;font-variant-numeric:tabular-nums}
+#plot{display:block;width:100%;height:360px;background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:crosshair}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+td button{padding:3px 8px}.legend{font-size:13px}.ball-ink{color:var(--blue)}.gate-ink{color:var(--yellow)}
+@media(max-width:760px){main{padding:14px}.views{grid-template-columns:1.25fr 1fr}.views figure:first-child{grid-column:1/-1}}
+</style>
+<main>
+<h1 id="title">Golf v10 · 在线追踪回放</h1>
+<p id="state"></p>
+<div class="views">
+  <figure><figcaption>全景</figcaption><div class="camera" id="wide-camera"><img id="wide-frame" alt="全景相机" hidden><span class="empty" id="wide-empty">尚无画面</span></div><div class="reading" id="wide-reading"></div></figure>
+  <figure><figcaption id="ball-title">球特写</figcaption><div class="camera" id="ball-camera"><img id="ball-frame" alt="球特写相机" hidden><span class="empty" id="ball-empty">尚无画面</span><span class="box" id="ball-box" hidden></span></div><div class="reading" id="ball-reading"></div></figure>
+  <figure><figcaption id="gate-title">门板特写</figcaption><div class="camera" id="gate-camera"><img id="gate-frame" alt="v10 门板特写相机" hidden><span class="empty" id="gate-empty">尚无画面</span><span class="box" id="gate-box" hidden></span></div><div class="reading" id="gate-reading"></div></figure>
+</div>
+<div class="controls">
+  <button id="play">播放</button>
+  <input id="seek" aria-label="仿真时间" type="range" min="0" step="0.001">
+  <output id="clock"></output>
+  <select id="rate" aria-label="播放速度"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+</div>
+<canvas id="plot" height="360" aria-label="门高、球 Y、窗口及机械臂阶段的统一时间轴"></canvas>
+<p id="phase-reading"></p>
+<p class="legend"><span id="gate-legend" class="gate-ink">门底净空 · </span><span class="ball-ink">球心世界 Y</span> · 曲线断开表示没有有效视觉读数。红绿窗口取自运行时的判定，灰色表示该阶段无需该条件。</p>
+<h2>发令记录</h2>
+<table><thead><tr><th>事件</th><th>仿真时间</th></tr></thead><tbody id="events"></tbody></table>
+</main>
+<script>
+const data=/* RUN */;
+const view=id=>document.getElementById(id);
+const end=Math.max(.01,data.end,...data.events.map(e=>e.sim_s));
+const cameras=Object.keys(data.streams);
+const hasGate=cameras.includes('gate');
+const hasBall=cameras.includes('ball');
+const version=data.version??10;
+view('title').textContent='Golf v'+version+' · 在线追踪回放';
+document.title=view('title').textContent;
+if(!hasBall){
+  view('ball-camera').closest('figure').remove();
+  document.querySelector('.ball-ink').remove();
+  view('plot').setAttribute('aria-label','门底净空、发令窗口及机械臂阶段的统一时间轴');
+}
+if(!hasGate){
+  view('gate-camera').closest('figure').remove();
+  view('gate-legend').remove();
+  view('plot').setAttribute('aria-label','球 Y、发令窗口及机械臂阶段的统一时间轴');
+}
+if(!hasGate || !hasBall)document.querySelector('.views').style.gridTemplateColumns='1.6fr 1fr';
+const firstFrames=cameras.flatMap(name=>data.streams[name].slice(0,1));
+const start=firstFrames.length?Math.min(...firstFrames.map(frame=>frame.time)):0;
+const phases={warming:'相机预热',inference:'视觉推理',ready:'观测完成',planning:'IK 规划',
+  prepare_wait:'预击球待命',prepare:'接近',descent:'下放',prehit_hold:'预击球停顿',
+  backswing:'后摆',back_hold:'后摆等待',strike:'前挥',observe:'击球后观察'};
+const stages={'Observe course':'全景观测','Planning swing':'轨迹规划',Prepare:'等待准备',
+  Preparing:'预击球执行','Forward swing':'前挥待命',Swing:'前挥执行',Observe:'击球后观察',Stopped:'已停止'};
+const eventLabels={prepare_command:'预击球发令',ball_release:'放球',strike_command:'前挥发令',environment_ball_handoff:'仿真球交接'};
+const markerLabels={prepare_command:'准备',ball_release:'放球',strike_command:'前挥'};
+const commands=data.events.filter(e=>eventLabels[e.event]);
+const prepareAt=commands.find(e=>e.event==='prepare_command')?.sim_s??Infinity;
+const runs=[];
+for(const state of data.states){
+  const phase=state.phase==='prepare' && state.time<prepareAt
+    ?(state.stage==='Planning swing'?'planning':'prepare_wait'):state.phase;
+  if(runs.at(-1)?.phase!==phase)runs.push({phase,time:state.time});
+}
+for(const [i,run] of runs.entries())run.stop=runs[i+1]?.time??end;
+const ink={ball:'#84c9ff',gate:'#f9ce77',green:'#3b996a',red:'#96464c',neutral:'#43535d'};
+const sec=t=>t.toFixed(3)+' s';
+const plot=view('plot');
+const left=118,right=18;
+let cursor=0,playing=false,lastTick,animation;
+view('seek').max=end;
+function at(rows,t){
+  let lo=0,hi=rows.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(rows[mid].time<=t+1e-8)lo=mid+1;else hi=mid;}
+  return rows[lo-1];
+}
+function status(flag){
+  return flag===true?'green':flag===false?'red':'neutral';
+}
+function showCamera(name,t,state){
+  const frames=data.streams[name],f=at(frames,t);
+  const image=view(name+'-frame'),empty=view(name+'-empty');
+  const missing=f && image.dataset.failedFile===f.file;
+  image.hidden=!f||!!missing;empty.hidden=!image.hidden;
+  if(!f)empty.textContent=frames.length?'首帧 '+sec(frames[0].time):'本轮未录到画面';
+  else if(missing)empty.textContent='无法加载 '+f.file;
+  if(f && image.getAttribute('src')!==f.file)image.src=f.file;
+  const reading=view(name+'-reading');
+  if(name==='wide'){
+    reading.textContent=f?'画面 '+sec(f.time):'';
+    return;
+  }
+  const flag=state?.windows[name], box=view(name+'-box');
+  const label=name==='ball'?'球特写':'门板特写';
+  const title=view(name+'-title');
+  title.className=status(flag);
+  title.textContent=label+(flag===true?' · 窗口允许':flag===false?' · 窗口未到':flag===null?' · 本阶段不参与':'');
+  const sample=at(data.samples[name],t);
+  const valid=sample && sample.mm!==null && t-sample.time<=.085;
+  box.hidden=!(f?.box && !missing && valid && t-f.time<=.12);
+  if(!box.hidden){
+    const [x,y,w,h]=f.box.map(v=>v*100+'%');
+    Object.assign(box.style,{left:x,top:y,width:w,height:h});
+    box.className='box '+status(flag);
+  }
+  const units=name==='ball'?'Y ':'净空 ';
+  const direction=name==='ball'?['−Y','静止','+Y']:['下降','静止','上升'];
+  const value=valid?units+sample.mm.toFixed(1)+' mm · '+direction[sample.direction+1]+' · '+sec(sample.time):'未测得';
+  reading.textContent=value+(f?' ｜ 画面 '+sec(f.time):'');
+}
+function draw(){
+  const width=plot.clientWidth,H=360, dpr=window.devicePixelRatio||1;
+  if(width<1)return;
+  const w=Math.round(width*dpr),h=Math.round(H*dpr);
+  if(plot.width!==w||plot.height!==h){plot.width=w;plot.height=h;}
+  const c=plot.getContext('2d');
+  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,width,H);
+  c.font='12px system-ui';c.textBaseline='middle';
+  const usable=Math.max(1,width-left-right);
+  const x=t=>left+usable*t/end;
+  function text(s,u,v,color='#afc2c9'){c.fillStyle=color;c.fillText(s,u,v);}
+  function line(a,b,d,e,color){c.strokeStyle=color;c.beginPath();c.moveTo(a,b);c.lineTo(d,e);c.stroke();}
+  const tickCount=width<530?4:8;
+  for(let i=0;i<=tickCount;i++){
+    const t=i*end/tickCount,u=x(t);
+    line(u,24,u,337,'#364954');
+    text(t.toFixed(end<2?2:1),Math.min(u,width-25),14);
+  }
+  function trace(name,top,bottom,label){
+    const rows=data.samples[name], nums=rows.filter(v=>v.mm!==null).map(v=>v.mm);
+    const extent=Math.max(10,...nums.map(Math.abs));
+    const low=name==='ball'?-extent:Math.min(0,...nums), high=extent;
+    function y(v){return bottom-(bottom-top)*(v-low)/Math.max(1,high-low);}
+    text(label,9,top+12,ink[name]);text(high.toFixed(0)+' mm',left-53,top);
+    text(low.toFixed(0)+' mm',left-55,bottom);
+    if(low<0)line(left,y(0),x(end),y(0),'#49616c');
+    c.strokeStyle=ink[name];c.fillStyle=ink[name];c.beginPath();
+    let prior=null;
+    for(const v of rows){
+      if(v.mm===null){prior=null;continue;}
+      const u=x(v.time),p=y(v.mm);
+      if(prior!==null && v.time-prior<=.085)c.lineTo(u,p);
+      else{c.moveTo(u,p);c.fillRect(u-1,p-1,2,2);}
+      prior=v.time;
+    }
+    c.stroke();
+  }
+  if(hasGate)trace('gate',36,hasBall?98:189,'门底净空');
+  if(hasBall){
+    trace('ball',hasGate?121:36,189,'球心 Y');
+    text('球允许发令',9,221);
+  }
+  if(hasGate)text('门允许发令',9,251);
+  text('机械臂阶段',9,298);
+  function band(a,b,y,h,color){
+    if(b<=a)return;
+    c.fillStyle=color;c.fillRect(x(a),y,x(b)-x(a),h);
+  }
+  for(const [i,s] of data.states.entries()){
+    const stop=data.states[i+1]?.time??end;
+    if(hasBall)band(s.time,stop,211,19,ink[status(s.windows.ball)]);
+    if(hasGate)band(s.time,stop,241,19,ink[status(s.windows.gate)]);
+  }
+  for(const [i,r] of runs.entries()){
+    const label=phases[r.phase]??r.phase;
+    band(r.time,r.stop,285,27,['#31505f','#38486b','#3e5760'][i%3]);
+    if(x(r.stop)-x(r.time)>c.measureText(label).width+8)text(label,x(r.time)+4,298,'#edf5f7');
+  }
+  for(const e of commands){
+    if(e.event==='environment_ball_handoff')continue;
+    const u=x(e.sim_s);
+    line(u,202,u,330,'#b8e8f9');
+    text(markerLabels[e.event],Math.min(u+4,width-29),326,'#b8e8f9');
+  }
+  const u=x(cursor);
+  line(u,24,u,337,'#fff');
+}
+function show(t){
+  cursor=Math.min(end,Math.max(0,t));
+  view('seek').value=cursor;view('clock').textContent=sec(cursor);
+  const state=at(data.states,cursor);
+  view('state').textContent=state?(stages[state.stage]??state.stage)+' · '+state.reason:'等待采集';
+  view('state').className=state?.allowed?'green':'neutral';
+  const run=at(runs,cursor);
+  view('phase-reading').textContent=run?`${phases[run.phase]??run.phase} ｜ ${sec(run.time)} – ${sec(run.stop)} ｜ 记录时长 ${sec(run.stop-run.time)}`:'';
+  for(const name of cameras)showCamera(name,cursor,state);
+  draw();
+}
+function play(active){
+  if(animation!==undefined)cancelAnimationFrame(animation);
+  playing=active;lastTick=undefined;
+  view('play').textContent=active?'暂停':'播放';
+  if(active)animation=requestAnimationFrame(tick);
+}
+function tick(now){
+  if(lastTick!==undefined)show(cursor+(now-lastTick)/1000*Number(view('rate').value));
+  lastTick=now;
+  if(cursor<end)animation=requestAnimationFrame(tick);else play(false);
+}
+view('play').onclick=()=>{if(!playing&&cursor>=end)show(start);play(!playing);};
+view('seek').oninput=e=>{play(false);show(Number(e.target.value));};
+plot.onclick=e=>{play(false);show(end*(e.offsetX-left)/Math.max(1,plot.clientWidth-left-right));};
+for(const e of commands){
+  const row=view('events').insertRow();
+  row.insertCell().textContent=eventLabels[e.event];
+  const button=document.createElement('button');
+  button.textContent=sec(e.sim_s);
+  button.onclick=()=>{play(false);show(e.sim_s);};
+  row.insertCell().append(button);
+}
+for(const name of cameras){
+  const image=view(name+'-frame');
+  image.onerror=()=>{
+    image.dataset.failedFile=image.getAttribute('src');
+    showCamera(name,cursor,at(data.states,cursor));
+  };
+}
+new ResizeObserver(draw).observe(plot);
+show(start);
+</script>
+</html>

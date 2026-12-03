@@ -1,0 +1,19 @@
+{
+  "text_vision_and_original_terrain": {
+    "requested_peak_tpc_speed_m_s": 1.1,
+    "ground_static_friction_explicitly_set": null,
+    "ground_dynamic_friction_explicitly_set": null,
+    "ground_material_note": "RandomGreen had only a visual material; ground friction used engine fallback, not the zero-friction ball material.",
+    "ball_static_friction": 0.0,
+    "ball_dynamic_friction": 0.0,
+    "ball_restitution": 0.6,
+    "friction_combine_mode": "average",
+    "ball_linear_damping_per_s": 0.08,
+    "ball_angular_damping_per_s": 0.05,
+    "velocity_time_scaling": "not implemented in the original versions",
+    "ground_runtime_reference_static_friction": 0.5,
+    "ground_runtime_reference_dynamic_friction": 0.5,
+    "effective_ball_ground_reference_friction": 0.25,
+    "ground_runtime_reference_note": "Empirical same-ball comparison on the current Isaac runtime matched unbound original ground to explicit 0.5/0.5. Ground settings were not explicitly authored in the old USD."
+  }
+}

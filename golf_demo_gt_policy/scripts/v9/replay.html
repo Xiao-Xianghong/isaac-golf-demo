@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Golf v9 · 择时回放</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1617;--panel:#172324;--line:#314344;--text:#e7f1ed;--muted:#a7bdb6;--green:#91e2b5;--blue:#8bc8ff;--amber:#ffd184}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}
+main{max-width:1440px;margin:auto;padding:26px 24px}h1{font-size:28px;margin:0 0 8px}p{margin:7px 0;color:var(--muted);line-height:1.5}.views{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin:20px 0 12px}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+figcaption{padding:10px 12px}canvas{display:block;width:100%}.view{height:clamp(130px,20vw,290px);object-fit:contain;background:#0a1112}
+.controls{display:flex;align-items:center;gap:12px;margin:15px 0}button,select{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);padding:8px 12px;border-radius:6px}
+button{cursor:pointer}input{flex:1;accent-color:var(--green);min-width:70px}output{font-variant-numeric:tabular-nums;min-width:7em}
+#plot{background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:crosshair}
+.details{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:16px}h2{font-size:16px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+small{color:var(--muted)}@media(max-width:740px){main{padding:15px}.views{grid-template-columns:1fr 1fr}.views figure:first-child{grid-column:1/-1}.details{grid-template-columns:1fr}}
+</style>
+<main>
+  <h1>Golf v9 · 择时回放</h1>
+  <p id="summary"></p>
+  <div class="views">
+    <figure><figcaption>全景</figcaption><canvas class="view" id="wide" width="640" height="360"></canvas></figure>
+    <figure><figcaption>门特写</figcaption><canvas class="view" id="gate" width="360" height="360"></canvas></figure>
+    <figure><figcaption>球特写</figcaption><canvas class="view" id="ball" width="360" height="360"></canvas></figure>
+  </div>
+  <div class="controls">
+    <button id="play">播放</button><button id="prev" aria-label="上一帧">‹</button><button id="next" aria-label="下一帧">›</button>
+    <input id="seek" aria-label="仿真时间" type="range" min="0" step="0.001">
+    <output id="clock"></output>
+    <select id="rate" aria-label="播放速度"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+  </div>
+  <canvas id="plot" height="318" aria-label="门、球、机械臂和择时决策的共享时间轴"></canvas>
+  <p id="context"></p>
+  <small>主轴为仿真时间。门底黄线为目标净高，绿线为实测净高。事件虚线为预计时刻，实线为记录时刻。三路画面使用同一张采样图。</small>
+  <div class="details">
+    <section><h2>关键事件与择时</h2><table><tbody id="events"></tbody></table></section>
+    <section><h2>机械臂与各阶段耗时</h2><table><thead><tr><th>阶段</th><th>开始</th><th>仿真耗时</th><th>墙钟耗时</th></tr></thead><tbody id="phases"></tbody></table></section>
+  </div>
+</main>
+<script>
+const data = /* RUN_DATA */;
+const view = id => document.getElementById(id);
+const frames = data.frames, end = Math.max(.01,data.end_s), decision=data.decision;
+const colors={green:'#91e2b5',blue:'#8bc8ff',amber:'#ffd184',muted:'#a7bdb6',purple:'#cfb0fc'};
+const seconds = (t,n=3) => Number.isFinite(t) ? t.toFixed(n)+' s' : '—';
+let cursor=0, running=false, lastTick, frameIndex=-1, frameImage=null, lastWidth=0;
+view('seek').max=end;
+view('summary').textContent=data.reason+' · 仿真 '+seconds(end,2)+' · 墙钟 '+seconds(data.wall_s,2)+' · '+frames.length+' 帧';
+if (data.gate) {
+  const p=data.gate, ramp=(1-p.open_fraction-p.closed_fraction)*p.period_s/2;
+  view('summary').textContent += ' · 门周期 '+seconds(p.period_s,2)+'（全开 '+seconds(p.period_s*p.open_fraction,2)+' / 全关 '+seconds(p.period_s*p.closed_fraction,2)+' / 升降各 '+seconds(ramp,2)+'）';
+}
+if(Number.isFinite(data.ball_offset)){
+  view('summary').textContent += ' · 球周期 4 s（中心停顿两次，各 0.5 s）';
+}
+function addRow(id,values){
+  const row=document.createElement('tr');
+  for(const value of values){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}
+  view(id).append(row);
+}
+const events=[
+ ['准备动作开始（轨迹）',data.events.arm_start,colors.blue,false],
+ ['关节开始运动（观测）',data.events.arm_motion,colors.blue,false],
+ ['前挥指令',decision?.release_command_sim_s,colors.green,false],
+ ['预计触球',decision?.predicted_impact_sim_s,colors.amber,true],
+ ['球切回动态刚体',decision?.ball_handoff_sim_s,colors.blue,false],
+ ['首次观测到球运动',data.events.impact,colors.green,false],
+ ['实际进门',data.events.gate_entry,colors.blue,false],
+ ['实际出门',data.events.gate_exit,colors.blue,false]
+];
+for(const [name,t] of events) if(Number.isFinite(t)) addRow('events',[name,seconds(t)]);
+if(decision){
+  addRow('events',['共同可前挥窗口',seconds(decision.earliest_release_s)+' – '+seconds(decision.latest_release_s)]);
+  addRow('events',['计划前挥至触球耗时',seconds(decision.impact_delay_s)]);
+  for(const pass of decision.distances){
+    addRow('events',[pass.gate+' 预计触球至进门耗时',seconds(pass.ball_entry_after_impact_s)]);
+  }
+}
+if(decision && Number.isFinite(decision.release_command_sim_s)){
+  for(const pass of decision.pass_bounds.filter(p=>p.kind==='gate')){
+    const a=decision.release_command_sim_s+pass.earliest_arrival;
+    const b=decision.release_command_sim_s+pass.latest_departure;
+    addRow('events',[pass.id+' 预计过门区间',seconds(a)+' – '+seconds(b)]);
+    events.push(['预计最早进门',a,colors.amber,true],['预计最晚出门',b,colors.amber,true]);
+  }
+}
+if(!decision) addRow('events',['本轮未生成共同择时窗口','—']);
+for(const [i,p] of data.phases.entries()){
+  const next=data.phases[i+1]||{sim_s:data.end_s,wall_s:data.wall_s};
+  addRow('phases',[p.label,seconds(p.sim_s,2),seconds(Math.max(0,next.sim_s-p.sim_s),2),seconds(Math.max(0,next.wall_s-p.wall_s),2)]);
+}
+function frameAt(t){
+  let lo=0,hi=frames.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(frames[mid].sim_s<=t)lo=mid+1;else hi=mid;}
+  return Math.max(0,lo-1);
+}
+function label(canvas,message){
+  const c=canvas.getContext('2d');c.fillStyle='#0a1112';c.fillRect(0,0,canvas.width,canvas.height);
+  c.fillStyle=colors.muted;c.font='16px system-ui';c.textAlign='center';c.fillText(message,canvas.width/2,canvas.height/2);
+}
+function crop(canvas,img,uv,fraction,message){
+  if(!uv || uv.some(x=>x<0||x>1)){label(canvas,message);return;}
+  const size=Math.round(img.height*fraction);
+  const x=Math.min(img.width-size,Math.max(0,uv[0]*img.width-size/2));
+  const y=Math.min(img.height-size,Math.max(0,uv[1]*img.height-size/2));
+  canvas.getContext('2d').drawImage(img,x,y,size,size,0,0,canvas.width,canvas.height);
+}
+const imageCache=new Map();
+function imageAt(index){
+  if(!imageCache.has(index)){
+    const img=new Image();img.src=frames[index].file;imageCache.set(index,img);
+    if(imageCache.size>28)imageCache.delete(imageCache.keys().next().value);
+  }
+  return imageCache.get(index);
+}
+function showFrame(index){
+  if(!frames.length){for(const id of ['wide','gate','ball'])label(view(id),'本轮没有采到画面');return;}
+  if(index===frameIndex)return;
+  frameIndex=index;
+  const frame=frames[index], img=imageAt(index);
+  frameImage=img;
+  function paint(){
+    if(frameImage!==img||frameIndex!==index||!img.naturalWidth)return;
+    const canvas=view('wide');
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    crop(view('gate'),img,data.gate_uv,.25,'本轮无门');
+    crop(view('ball'),img,frame.ball_uv,.19,'球未在画面内');
+  }
+  if(img.complete)paint();else img.addEventListener('load',paint,{once:true});
+  for(let i=index+1;i<Math.min(index+9,frames.length);i++)imageAt(i);
+}
+function periodWindows(period,offset,start,length){
+  const values=[];
+  for(let k=Math.floor((offset-start)/period)-1;k*period-offset+start<=end;k++){
+    const a=k*period-offset+start,b=a+length;
+    if(b>=0)values.push([Math.max(0,a),Math.min(end,b)]);
+  }
+  return values;
+}
+const plot=view('plot');
+const yExtent=frames.reduce((extent,f)=>Math.max(extent,Math.abs(f.y)+.01),.32);
+
+function draw(t){
+  const width=Math.max(360,Math.round(plot.clientWidth)), H=318;
+  if(width!==lastWidth){plot.width=width;lastWidth=width;}
+  const c=plot.getContext('2d'), left=width<650?100:142, right=width-18;
+  const x=s=>left+(right-left)*s/end;
+  c.clearRect(0,0,width,H);c.font='12px system-ui';c.textBaseline='middle';
+  function text(s,a,b,color=colors.muted){c.fillStyle=color;c.fillText(s,a,b);}
+  function line(x1,y1,x2,y2,color){c.strokeStyle=color;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();}
+  function band(a,b,y,h,color){if(b<=a)return;c.fillStyle=color;c.fillRect(x(a),y,x(b)-x(a),h);}
+  function curve(key,min,max,y,h,color){
+    c.beginPath();c.strokeStyle=color;let started=false;
+    for(const f of frames){
+      if(!Number.isFinite(f[key]))continue;
+      const yy=y+h*(1-Math.min(1,Math.max(0,(f[key]-min)/(max-min))));
+      if(started)c.lineTo(x(f.sim_s),yy);else c.moveTo(x(f.sim_s),yy);
+      started=true;
+    }
+    c.stroke();
+  }
+  const marks=Math.min(width<700?6:10,Math.max(1,Math.ceil(end)));
+  for(let i=0;i<=marks;i++){
+    const sec=end*i/marks, px=x(sec);
+    line(px,24,px,298,'#344744');text(sec.toFixed(end<2?2:1),Math.min(right-24,px),15);
+  }
+  for(const y of [76,130,192,298])line(8,y,right,y,'#344744');
+  c.save();c.beginPath();c.rect(left,25,right-left,273);c.clip();
+  const g=data.gate;
+  if(g) {
+    const ramp=(1-g.open_fraction-g.closed_fraction)*g.period_s/2;
+    let start=0;
+    for(const [phase,duration,color] of [
+      ['open',g.open_fraction*g.period_s,'#28513d'],['closing',ramp,'#633e29'],
+      ['closed',g.closed_fraction*g.period_s,'#392d3e'],['opening',ramp,'#294354']
+    ]){
+      for(const [a,b] of periodWindows(g.period_s,g.phase_offset_s,start,duration))band(a,b,28,44,color);
+      start+=duration;
+    }
+    curve('gate_height',0,g.lift_m+g.closed_gap_m,32,34,colors.amber);
+    curve('gate_actual',0,g.lift_m+g.closed_gap_m,32,34,colors.green);
+  }
+  if(Number.isFinite(data.ball_offset)){
+    const until=decision?.ball_handoff_sim_s??end;
+    for(const [a,b] of periodWindows(2,data.ball_offset,0,.5))band(a,Math.min(b,until),81,44,'#234b4f');
+  }
+  curve('y',-yExtent,yExtent,84,37,colors.blue);
+  for(const [i,p] of data.phases.entries()){
+    const b=data.phases[i+1]?.sim_s??end, color=['#305557','#405169','#3d5550','#495052'][i%4];
+    band(p.sim_s,b,143,29,color);
+    if(x(b)-x(p.sim_s)>c.measureText(p.label).width+8)text(p.label,x(p.sim_s)+4,158,'#edf5f0');
+  }
+  if(decision){
+    for(const pass of decision.pass_bounds){
+      const isBall=pass.kind==='ball', row=isBall?207:232;
+      for(let k=Math.floor((pass.earliest_arrival+pass.phase_offset)/pass.period)-1;;k++){
+        const opening=k*pass.period-pass.phase_offset;
+        const a=opening+pass.margin-pass.earliest_arrival;
+        const b=opening+pass.open_duration-pass.margin-pass.latest_departure;
+        if(a>end)break;
+        band(Math.max(0,a),Math.min(end,b),row,13,isBall?'#305674':'#745532');
+      }
+    }
+    band(decision.earliest_release_s??decision.release_s,decision.latest_release_s,259,16,'#4e8568');
+    for(const w of decision.windows)band(w.opens_s,w.closes_s,w.ball?124:67,4,w.ball?colors.blue:colors.green);
+  }
+  const visibleEvents=events.filter(([,s])=>Number.isFinite(s));
+  for(const [name,s,color,predicted] of visibleEvents){
+    c.setLineDash(predicted?[4,4]:[]);line(x(s),181,x(s),298,color);
+  }
+  c.setLineDash([]);line(x(t),25,x(t),298,'#ffffff');
+  c.restore();
+  text('门底高度',10,43);text('球 Y 位置',10,102);text('机械臂阶段',10,158);
+  text('球倒推前挥',10,213,colors.blue);text('门倒推前挥',10,239,colors.amber);text('共同可发令',10,268,colors.green);
+  let f=frames[frameAt(t)];
+  let phase=[...data.phases].reverse().find(p=>p.sim_s<=t);
+  const gateNames={open:'全开',closed:'全关',opening:'上升',closing:'下降'};
+  view('context').textContent=(phase?.label||'等待采集')+(f?' · 画面 '+seconds(f.sim_s)+' · 球 Y '+f.y.toFixed(3)+' m':'')+
+    (f?.gate_state?' · 门 '+gateNames[f.gate_state]+' · 目标净高 '+(1000*f.gate_height).toFixed(0)+' mm':'');
+}
+function seek(t){
+  cursor=Math.max(0,Math.min(end,t));view('seek').value=cursor;
+  view('clock').textContent=seconds(cursor);
+  showFrame(frameAt(cursor));draw(cursor);
+}
+function toggle(active){
+  running=active;lastTick=undefined;view('play').textContent=running?'暂停':'播放';
+  if(active)requestAnimationFrame(tick);
+}
+function tick(now){
+  if(!running)return;
+  if(lastTick!==undefined)seek(cursor+(now-lastTick)/1000*Number(view('rate').value));
+  lastTick=now;
+  if(cursor>=end)toggle(false);else requestAnimationFrame(tick);
+}
+view('play').onclick=()=>{if(!running&&cursor>=end)seek(0);toggle(!running);};
+view('seek').oninput=e=>{toggle(false);seek(Number(e.target.value));};
+for(const [id,offset] of [['prev',-1],['next',1]])view(id).onclick=()=>{
+  toggle(false);if(frames.length)seek(frames[Math.max(0,Math.min(frames.length-1,frameAt(cursor)+offset))].sim_s);
+};
+plot.onclick=e=>{toggle(false);const w=plot.clientWidth,left=w<650?100:142;seek(end*(e.offsetX-left)/(w-18-left));};
+new ResizeObserver(()=>draw(cursor)).observe(plot);
+seek(0);
+</script>
+</html>

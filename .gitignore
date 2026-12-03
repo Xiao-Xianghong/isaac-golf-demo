@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+/envs/
+/models/
+/third_party/
+**/logs/
+**/observations/
+**/backups/
+/golf_demo_gt_policy/assets/flexiv_rizon4/flexiv_rizon4.usd
+/golf_demo_gt_policy/assets/flexiv_rizon4/configuration/
+*.partial
+*.log

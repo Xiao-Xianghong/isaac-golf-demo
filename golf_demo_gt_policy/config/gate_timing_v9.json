@@ -1,0 +1,8 @@
+{
+  "ball_to_club_speed_ratio": 1.1,
+  "equivalent_deceleration_m_s2": 0.35,
+  "travel_uncertainty_fraction": 0.23,
+  "window_margin_s": 0.12,
+  "clearance_margin_m": 0.008,
+  "max_hold_s": 44.0
+}

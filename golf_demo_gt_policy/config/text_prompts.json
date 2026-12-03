@@ -1,0 +1,6 @@
+{
+  "targets": {
+    "ball": {"text": "golf ball.", "box_threshold": 0.25, "text_threshold": 0.2},
+    "hole": {"text": "circular hole in the ground.", "box_threshold": 0.35, "text_threshold": 0.2}
+  }
+}

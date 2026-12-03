@@ -1,0 +1,150 @@
+{
+  "reference_ball_diameter_m": 0.04267,
+  "components": {
+    "arc_barrier": {
+      "enabled": true,
+      "parameters": {
+        "radius_m": 0.13,
+        "angle_deg": 135.0,
+        "wall_thickness_m": 0.01,
+        "height_m": 0.025
+      },
+      "physics": {
+        "static_friction": 0.0,
+        "dynamic_friction": 0.0,
+        "restitution": 0.1
+      },
+      "distractors": {
+        "enabled": true,
+        "count": 1
+      }
+    },
+    "raised_curve": {
+      "enabled": true,
+      "parameters": {
+        "radius_m": 0.16,
+        "angle_deg": 100.0,
+        "rise_m": 0.02,
+        "rail_height_m": 0.025,
+        "lane_width_m": 0.051204,
+        "rail_thickness_m": 0.008
+      },
+      "physics": {
+        "static_friction": 0.5,
+        "dynamic_friction": 0.5,
+        "restitution": 0.1
+      },
+      "distractors": {
+        "enabled": true,
+        "count": 1
+      }
+    },
+    "arch_bridge": {
+      "enabled": true,
+      "parameters": {
+        "length_m": 0.32,
+        "rise_m": 0.02,
+        "deck_thickness_m": 0.008,
+        "rail_height_m": 0.025,
+        "width_m": 0.051204,
+        "rail_thickness_m": 0.008
+      },
+      "physics": {
+        "static_friction": 0.5,
+        "dynamic_friction": 0.5,
+        "restitution": 0.1
+      },
+      "distractors": {
+        "enabled": true,
+        "count": 1
+      }
+    },
+    "wave_ramp": {
+      "enabled": true,
+      "parameters": {
+        "length_m": 0.36,
+        "rise_m": 0.02,
+        "second_peak_height_ratio": 0.3,
+        "rail_height_m": 0.025,
+        "width_m": 0.051204,
+        "rail_thickness_m": 0.008
+      },
+      "physics": {
+        "static_friction": 0.5,
+        "dynamic_friction": 0.5,
+        "restitution": 0.1
+      },
+      "distractors": {
+        "enabled": true,
+        "count": 1
+      }
+    },
+    "rebound_barrier": {
+      "enabled": false,
+      "parameters": {
+        "length_m": 0.2,
+        "height_m": 0.06,
+        "thickness_m": 0.01
+      },
+      "physics": {
+        "static_friction": 0.05,
+        "dynamic_friction": 0.05,
+        "restitution": 0.9
+      },
+      "distractors": {
+        "enabled": true,
+        "count": 1
+      }
+    },
+    "cylinder_obstacle": {
+      "enabled": true,
+      "parameters": {
+        "radius_m": 0.04,
+        "height_m": 0.06
+      },
+      "physics": {
+        "static_friction": 0.5,
+        "dynamic_friction": 0.5,
+        "restitution": 0.1
+      }
+    },
+    "cube_obstacle": {
+      "enabled": false,
+      "parameters": {
+        "side_m": 0.06
+      },
+      "physics": {
+        "static_friction": 0.5,
+        "dynamic_friction": 0.5,
+        "restitution": 0.1
+      }
+    },
+    "lift_gate": {
+      "enabled": true,
+      "parameters": {
+        "width_m": 0.051204,
+        "depth_m": 0.03,
+        "post_thickness_m": 0.012,
+        "clear_height_m": 0.14,
+        "door_height_m": 0.055,
+        "door_thickness_m": 0.008,
+        "closed_gap_m": 0.001,
+        "lift_m": 0.075,
+        "period_s": 4.4,
+        "open_fraction": 0.45454545454545453,
+        "closed_fraction": 0.45454545454545453,
+        "phase_offset_s": 0.0,
+        "door_mass_kg": 0.2,
+        "drive_stiffness": 2000.0,
+        "drive_damping": 40.0,
+        "max_force_n": 50.0
+      },
+      "physics": {
+        "static_friction": 0.5,
+        "dynamic_friction": 0.5,
+        "restitution": 0.1
+      },
+      "placement": "auto"
+    }
+  }
+}

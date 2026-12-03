@@ -1,0 +1,21 @@
+{
+  "length_m": 2.0,
+  "width_m": 1.0,
+  "ball_xy_m": [
+    0.2,
+    0.0
+  ],
+  "base_ball_distance_m": 0.6,
+  "base_yaw_degrees": 0.0,
+  "hole_x_range_m": [
+    1.0,
+    1.85
+  ],
+  "hole_y_range_m": [
+    -0.4,
+    0.4
+  ],
+  "hole_diameter_ball_ratio": 1.5,
+  "cup_depth_m": 0.12,
+  "cup_wall_thickness_m": 0.004
+}

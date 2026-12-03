@@ -1,0 +1,19 @@
+{
+  "python": "envs/text_perception/bin/python",
+  "torch": "2.4.1+cu121",
+  "torchvision": "0.19.1+cu121",
+  "opencv": "4.11.0",
+  "sam2_source_relative_to_workspace": "third_party/sam2",
+  "sam2_source_commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+  "sam2_model_config": "configs/sam2.1/sam2.1_hiera_t.yaml",
+  "checkpoint_relative_to_workspace": "models/sam2.1_hiera_tiny.pt",
+  "checkpoint_source": "https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt",
+  "source_url": "https://github.com/facebookresearch/sam2",
+  "vision_gpu": "0",
+  "text_detector_model_relative_to_workspace": "models/grounding-dino-tiny",
+  "text_detector_model_id": "IDEA-Research/grounding-dino-tiny",
+  "text_detector_revision": "a2bb814dd30d776dcf7e30523b00659f4f141c71",
+  "transformers": "4.44.2",
+  "tokenizers": "0.19.1",
+  "text_detector_source": "https://huggingface.co/IDEA-Research/grounding-dino-tiny"
+}

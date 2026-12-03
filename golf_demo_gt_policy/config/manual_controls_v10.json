@@ -1,0 +1,9 @@
+{
+  "requested_peak_tpc_speed_m_s": 1.8,
+  "ground_static_friction": 0.5,
+  "ground_dynamic_friction": 0.5,
+  "ball_linear_damping_per_s": 0.08,
+  "ball_angular_damping_per_s": 0.05,
+  "joint_velocity_fraction": 0.9,
+  "prehit_clearance_m": 0.02
+}
