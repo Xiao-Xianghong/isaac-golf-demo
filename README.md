@@ -5,7 +5,7 @@
 - [V10 · 升降门](golf_demo_gt_policy/scenes/golf_demo_gt_policy_v10.usd)：球静止，机械臂选择击球时机，让球赶上门打开的窗口。
 - [V11 · 滚动来球](golf_demo_gt_policy/scenes/golf_demo_gt_policy_v11.usd)：球滚向击球点，机械臂预测到达时间并挥杆。
 
-## 跑起来
+## Settings
 
 需要 Linux、NVIDIA GPU、Isaac Sim 6.1、Git、curl，以及支持 `venv` 的 Python 3.10。
 
@@ -24,7 +24,7 @@ cd isaac-golf-demo
 - **Golf Control** 调击球速度和摩擦。V11 还可以调来球速度和角度。
 - **Golf Court Components** 选择场地组件、调整尺寸。保存后下一轮生效。
 
-## 模型和回放
+## Models and Replay
 
 `download_assets.sh` 会下载 Rizon 4 资产、[Grounding DINO Tiny](https://huggingface.co/IDEA-Research/grounding-dino-tiny/tree/a2bb814dd30d776dcf7e30523b00659f4f141c71) 和 [SAM 2.1 Tiny](https://github.com/facebookresearch/sam2)。模型权重放在 `models/`，具体版本和文件位置见 [下载脚本](download_assets.sh)。默认用 GPU 0 做视觉推理。可在启动命令前加 `GOLF_VISION_GPU=1` 切换到 GPU 1。
 
